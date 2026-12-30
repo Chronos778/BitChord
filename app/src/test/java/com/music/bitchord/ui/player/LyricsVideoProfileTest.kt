@@ -127,4 +127,14 @@ class LyricsVideoProfileTest {
         assertEquals(30, ladder.first().frameRate)
         assertEquals(8_000_000, ladder.first().bitrate)
     }
+
+    @Test
+    fun `evenAtLeast rounds odd and below minimum values without recursion`() {
+        assertEquals(16, LyricsVideoProfileSelector.evenAtLeast(0, 16))
+        assertEquals(16, LyricsVideoProfileSelector.evenAtLeast(16, 16))
+        assertEquals(16, LyricsVideoProfileSelector.evenAtLeast(17, 16))
+        assertEquals(18, LyricsVideoProfileSelector.evenAtLeast(15, 17))
+        assertEquals(18, LyricsVideoProfileSelector.evenAtLeast(18, 17))
+        assertEquals(1080, LyricsVideoProfileSelector.evenAtLeast(1081, 16))
+    }
 }

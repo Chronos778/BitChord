@@ -93,9 +93,9 @@ internal object LyricsVideoProfileSelector {
     }
 
     internal fun evenAtLeast(value: Int, min: Int): Int {
-        val clamped = value.coerceAtLeast(min)
-        val even = clamped and 1.inv()
-        return if (even < min) evenAtLeast(min + 1, min) else even
+        val minEven = if (min % 2 == 0) min else min + 1
+        val clamped = value.coerceAtLeast(minEven)
+        return clamped and 1.inv()
     }
 
     internal fun fitWithin(
@@ -121,8 +121,8 @@ internal object LyricsVideoProfileSelector {
     /**
      * Queries the platform's AVC encoder limits, preferring hardware encoders.
      *
-     * Checks per-resolution frame rates via [getSupportedFrameRatesFor] when
-     * the requested size is supported, because [supportedFrameRates] often
+     * Checks per-resolution frame rates via `VideoCapabilities.getSupportedFrameRatesFor`
+     * when the target size is supported, because `supportedFrameRates` often
      * reports a QCIF maximum (e.g. 120+ fps) that fails at 1080p on Android 10.
      */
     fun probeAvcEncoderCaps(
@@ -156,17 +156,29 @@ internal object LyricsVideoProfileSelector {
                 val maxW = videoCaps.supportedWidths.upper
                 val maxH = videoCaps.supportedHeights.upper
                 val maxBitrate = videoCaps.bitrateRange.upper
+                if (maxW < MIN_DIMENSION || maxH < MIN_DIMENSION || maxBitrate <= 0) return@runCatching null
+                val probeW: Int?
+                val probeH: Int?
+                if (reqW != null && reqH != null) {
+                    val orientedW = if (reqW >= reqH) maxOf(maxW, maxH) else minOf(maxW, maxH)
+                    val orientedH = if (reqW >= reqH) minOf(maxW, maxH) else maxOf(maxW, maxH)
+                    val fitted = fitWithin(reqW, reqH, orientedW, orientedH)
+                    probeW = fitted.first
+                    probeH = fitted.second
+                } else {
+                    probeW = null
+                    probeH = null
+                }
                 val maxFps = when {
-                    reqW != null && reqH != null && videoCaps.isSizeSupported(reqW, reqH) ->
-                        runCatching { videoCaps.getSupportedFrameRatesFor(reqW, reqH).upper.toInt() }
+                    probeW != null && probeH != null && videoCaps.isSizeSupported(probeW, probeH) ->
+                        runCatching { videoCaps.getSupportedFrameRatesFor(probeW, probeH).upper.toInt() }
                             .getOrDefault(videoCaps.supportedFrameRates.upper)
-                    reqW != null && reqH != null && videoCaps.isSizeSupported(reqH, reqW) ->
-                        runCatching { videoCaps.getSupportedFrameRatesFor(reqH, reqW).upper.toInt() }
+                    probeW != null && probeH != null && videoCaps.isSizeSupported(probeH, probeW) ->
+                        runCatching { videoCaps.getSupportedFrameRatesFor(probeH, probeW).upper.toInt() }
                             .getOrDefault(videoCaps.supportedFrameRates.upper)
                     else -> videoCaps.supportedFrameRates.upper
                 }
-                if (maxW < MIN_DIMENSION || maxH < MIN_DIMENSION || maxFps <= 0 || maxBitrate <= 0) null
-                else AvcEncoderCaps(maxW, maxH, maxFps, maxBitrate)
+                if (maxFps <= 0) null else AvcEncoderCaps(maxW, maxH, maxFps, maxBitrate)
             }.getOrNull()
             if (caps != null) return caps
         }
