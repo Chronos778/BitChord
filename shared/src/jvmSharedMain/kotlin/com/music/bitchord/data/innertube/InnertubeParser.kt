@@ -1411,8 +1411,11 @@ object InnertubeParser {
                     replacements[primaryId] = chosen
                 }
                 // A wrapper pairs two versions of the same track; never emit
-                // both halves back-to-back into a watch queue.
-                halves.filter { it !== primary }.mapNotNullTo(dropped) { it.s("videoId") }
+                // both halves back-to-back into a watch queue, and never drop
+                // primaryId itself if a malformed wrapper repeats the id.
+                halves.filter { it !== primary }
+                    .mapNotNull { it.s("videoId") }
+                    .filterTo(dropped) { it != primaryId }
             }
         }
         collectRenderers(root, "playlistPanelVideoRenderer").forEach { found ->
@@ -1464,7 +1467,10 @@ object InnertubeParser {
         )
     }
 
-    private fun isViewCountRun(text: String): Boolean = VIEW_COUNT_LABEL.containsMatchIn(text)
+    // Require a digit so an album or artist named "Views" (e.g. Drake's "Views")
+    // is never mistaken for a view-count run when musicVideoType is absent.
+    private fun isViewCountRun(text: String): Boolean =
+        text.any(Char::isDigit) && VIEW_COUNT_LABEL.containsMatchIn(text)
 
     private val VIEW_COUNT_LABEL = Regex(
         """\b(?:views?|reproducciones|visualizaciones|vistas|vues|aufrufe|visualizações|visualizzazioni|weergaven|wyświetleń|görüntüleme|tontonan|lượt xem)\b|просмотр|回視聴|조회|次觀看|次观看|बार देखा""",

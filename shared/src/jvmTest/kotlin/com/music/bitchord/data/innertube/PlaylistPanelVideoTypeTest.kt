@@ -172,4 +172,55 @@ class PlaylistPanelVideoTypeTest {
         assertEquals(listOf("video-1"), tracks.map { it.videoId })
         assertTrue(tracks.single().isVideo)
     }
+
+    @Test
+    fun albumNamedViewsIsNotMisclassifiedAsVideo() {
+        val json = """
+        {
+          "contents": [{
+            "playlistPanelVideoRenderer": {
+              "videoId": "drake-1",
+              "title": { "runs": [{ "text": "One Dance" }] },
+              "longBylineText": {
+                "runs": [
+                  { "text": "Drake" },
+                  { "text": " • " },
+                  { "text": "Views" },
+                  { "text": " • " },
+                  { "text": "2016" }
+                ]
+              },
+              "lengthText": { "runs": [{ "text": "2:54" }] },
+              "thumbnail": { "thumbnails": [{ "url": "https://example.test/drake-1.jpg", "width": 120, "height": 120 }] }
+            }
+          }]
+        }
+        """.trimIndent()
+
+        val song = InnertubeParser.parseWatchQueue(Json.parseToJsonElement(json)).single()
+        assertFalse(song.isVideo)
+    }
+
+    @Test
+    fun wrapperWithDuplicateVideoIdDoesNotDropTrack() {
+        val json = """
+        {
+          "contents": [{
+            "playlistPanelVideoWrapperRenderer": {
+              "primaryRenderer": {
+                "playlistPanelVideoRenderer": ${panelItem("dup-1", "Track", "Artist • Album • 2025", "MUSIC_VIDEO_TYPE_ATV", 120, 120)}
+              },
+              "counterpart": [{
+                "counterpartRenderer": {
+                  "playlistPanelVideoRenderer": ${panelItem("dup-1", "Track", "Artist • Album • 2025", "MUSIC_VIDEO_TYPE_ATV", 120, 120)}
+                }
+              }]
+            }
+          }]
+        }
+        """.trimIndent()
+
+        val tracks = InnertubeParser.parseWatchQueue(Json.parseToJsonElement(json), preferAudio = true)
+        assertEquals(listOf("dup-1"), tracks.map { it.videoId })
+    }
 }
